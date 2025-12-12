@@ -32,9 +32,7 @@ func TestWaitPool(t *testing.T) {
 	wg.Add(workers)
 	var max atomic.Uint32
 	updateMax := func() {
-		p.lock.Lock()
-		count := p.count
-		p.lock.Unlock()
+		count := p.count.Load()
 		if count > p.max {
 			t.Errorf("count (%d) > max (%d)", count, p.max)
 		}
@@ -138,4 +136,17 @@ func BenchmarkSyncPool(b *testing.B) {
 		}()
 	}
 	wg.Wait()
+}
+
+// BenchmarkWaitPoolContention measures pure Get/Put overhead without sleep
+func BenchmarkWaitPoolContention(b *testing.B) {
+	workers := runtime.NumCPU()
+	p := NewWaitPool(uint32(workers/2), func() any { return make([]byte, 16) })
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			x := p.Get()
+			p.Put(x)
+		}
+	})
 }
